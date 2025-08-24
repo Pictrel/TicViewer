@@ -1,0 +1,17 @@
+#!/usr/bin/ruby
+require 'sinatra'
+require_relative 'lib/ticlib.rb'
+require "logger"
+require "active_support/all"
+require "backend/sync"
+
+Thread.new do
+  loop do
+    
+    sleep 1.day
+  end
+end
+
+get '/' do
+  
+end

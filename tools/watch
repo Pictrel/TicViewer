@@ -1,0 +1,31 @@
+#!/usr/bin/tclsh
+
+package require Tclx
+
+source tools/libstylo.tcl
+source tools/config.tcl
+
+proc runCommand {} {
+	# puts "[style Blw] WATCH [style ~b] Compiling... [style ~]"
+    # set status [catch {exec make > /dev/tty 2> /dev/tty} output]
+	# puts $output
+
+	puts "[style Blw] WATCH [style ~b] Reloaded! [style ~]"
+	return [open |[list ruby ./src/server 2> /dev/stdout] w]
+}
+
+while {true} {
+	if {$WATCH_CLEAR_ON_RELOAD > 0} {
+		puts [exec clear]
+	}
+
+    set pid [pid [runCommand]]
+
+    set status [exec inotifywait -e close_write -e move -e create -e delete -q -r {*}$WATCH_SOURCE_DIRS]
+
+	puts "[style Blw] WATCH [style ~b] Detected change in source dirs. Reloading.[style ~]"
+
+    # kill bg process and restart
+    kill 9 $pid
+    wait $pid
+}

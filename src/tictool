@@ -1,0 +1,103 @@
+#!/usr/bin/ruby
+require_relative "lib/ticlib"
+require 'thor'
+require 'table_print'
+require 'colorize'
+require 'yaml'
+
+class TICTool < Thor
+	def self.exit_on_failure?; true end
+
+	desc "list FILENAME", "Inspect contents of FILENAME"
+	option :sort_type,   :aliases => [:t], :type => :boolean
+	option :sort_length, :aliases => [:l], :type => :boolean
+
+	def list o_input
+		(o_input = '/dev/stdin')  if o_input == '-'
+		
+		File.open o_input, 'rb' do |fp|
+			tic = TIC::File.new fp
+			
+			data = tic.chunks.map { |chunk| {bank: chunk.bank,
+											 type: (TIC::Chunk::Type.to_s chunk.type),
+											 length: chunk.data.length} }
+			
+			data = data.sort_by {|h| [(h[:type] if options[:sort_type]),
+			                          (h[:type] if options[:sort_type])]}
+			
+			(0..7).each do |bank|
+				rows = data.select { |row| row[:bank] == bank }
+				if rows.length > 0
+					rows.each do |row|
+						printf "#{bank}:%-12s #{row[:length]}\n", "#{row[:type]}"
+					end
+					puts
+				end
+			end
+		end
+	end
+
+	desc "extract FILENAME", "Extract a chunk from FILENAME"
+	long_desc "Allowed types of chunks: #{TIC::Chunk::Type.list.join ', '}"
+	option :output, :required => false, :aliases => [:o], :default => "/dev/stdout"
+	option :chunk,  :required => true,  :aliases => [:c]
+	option :decompress,                 :aliases => [:z], :type => :boolean
+	def extract o_input
+		
+		o_bank   = options[:chunk].split(':')[0].to_i
+		o_chunk  = options[:chunk].split(':')[1]
+		o_output = options[:output]
+
+		if not o_bank.between? 0, 7
+			STDERR.puts "Invalid bank #{o_bank}"
+			exit 1
+		end
+		
+		if not (TIC::Chunk::Type.list).include? o_chunk
+			STDERR.puts "Invalid chunk #{o_chunk}"
+			exit 1
+		end
+
+		(o_output = '/dev/stdout') if o_output == '-'
+		 (o_input = '/dev/stdin')  if o_input == '-'
+
+		File.open o_input, 'rb' do |input|
+			File.open o_output, 'wb' do |output|
+				begin
+					tic = TIC::File.new input
+				rescue IOError
+					STDERR.puts "File is not a TIC-80 cartridge."
+					exit 1
+				rescue EOFError
+					STDERR.puts "File is not a TIC-80 cartridge."
+					exit 1
+				end
+
+				chunk = tic.chunks.detect { |chunk| chunk.bank == o_bank and
+													(TIC::Chunk::Type.to_s chunk.type.downcase) == o_chunk.downcase}
+				
+				if chunk.nil?
+					STDERR.puts "Unable to find '#{o_chunk}' chunk in bank #{o_bank}"
+					exit 1
+				end
+
+				data = chunk.data
+
+				if options[:decompress]
+					data = Zlib::Inflate.inflate(data)
+				end
+
+				output.write data
+			end
+		end
+	end
+end
+
+TICTool.start ARGV
+
+# File.open '8_bit_panda.tic', 'rb' do |fp|
+# 	tic = TIC::File.new fp
+# 	tic.chunks.each do |chunk|
+# 		puts "Bank: #{chunk.bank}, Type: #{chunk.type}"
+# 	end
+# end
